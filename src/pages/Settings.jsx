@@ -12,7 +12,8 @@ const Settings = () => {
     phone: '',
     email: '',
     website: '',
-    paperSize: 'A4'
+    paperSize: 'A4',
+    letterheadTemplate: 'default'
   });
   
   const [toast, setToast] = useState(null);
@@ -46,6 +47,17 @@ const Settings = () => {
       showToast('Backup saved successfully', 'success');
     } else if (result.error !== "Backup cancelled") {
       showToast(result.error, 'error');
+    }
+  };
+
+  const handleImport = async () => {
+    if (window.confirm("WARNING: Importing a database will replace ALL your current data. The app will restart after a successful import. Are you sure you want to proceed?")) {
+      const result = await window.api.importData();
+      if (result.success) {
+        showToast('Database imported successfully. Restarting...', 'success');
+      } else if (result.error !== "Import cancelled") {
+        showToast(result.error, 'error');
+      }
     }
   };
 
@@ -156,6 +168,27 @@ const Settings = () => {
             </label>
           </div>
 
+          <div style={{ marginTop: '24px' }}>
+            <h4 style={{ fontSize: '14px', fontWeight: '700', color: '#1e293b', marginBottom: '12px' }}>Letterhead Template</h4>
+            <div style={{ display: 'flex', gap: '20px' }}>
+              <label className={`radio-card ${settings.letterheadTemplate === 'default' || !settings.letterheadTemplate ? 'active' : ''}`}>
+                <input type="radio" name="letterheadTemplate" value="default" checked={settings.letterheadTemplate === 'default' || !settings.letterheadTemplate} onChange={handleChange} style={{ width: '18px', height: '18px' }} />
+                <div>
+                  <span style={{ display: 'block', fontWeight: 700, color: '#1e293b' }}>Default Clinic</span>
+                  <span style={{ fontSize: '12px', color: '#64748b' }}>Standard Template</span>
+                </div>
+              </label>
+
+              <label className={`radio-card ${settings.letterheadTemplate === 'marina' ? 'active' : ''}`}>
+                <input type="radio" name="letterheadTemplate" value="marina" checked={settings.letterheadTemplate === 'marina'} onChange={handleChange} style={{ width: '18px', height: '18px' }} />
+                <div>
+                  <span style={{ display: 'block', fontWeight: 700, color: '#1e293b' }}>Marina Hospital</span>
+                  <span style={{ fontSize: '12px', color: '#64748b' }}>Custom Letterhead</span>
+                </div> 
+              </label>
+            </div>
+          </div>
+
           <div style={{ marginTop: '32px', borderTop: '1px solid #f1f5f9', paddingTop: '24px', display: 'flex', justifyContent: 'flex-end' }}>
             <button onClick={handleSave} className="btn-primary">
               <Save size={18} /> Save Settings
@@ -180,7 +213,10 @@ const Settings = () => {
                 <span style={{ fontSize: '13px', color: '#b45309', lineHeight: '1.5' }}>Recommended once a week to an external drive.</span>
               </div>
             </div>
-            <button onClick={handleBackup} className="btn-warning">Export Database</button>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button onClick={handleImport} className="btn-primary" style={{ backgroundColor: '#10b981' }}>Import</button>
+              <button onClick={handleBackup} className="btn-warning">Export</button>
+            </div>
           </div>
         </section>
       </div>

@@ -331,8 +331,68 @@ ipcMain.handle('backup-data', async () => {
   if (!fs.existsSync(dbPath)) return { success: false, error: "Database file not found." };
   const dateStr = new Date().toLocaleString('sv-SE').split(' ')[0];
   const { filePath } = await dialog.showSaveDialog({ title: 'Save Backup File', defaultPath: `Clinic_Backup_${dateStr}.db`, filters: [{ name: 'Database Files', extensions: ['db'] }] });
-  if (filePath) { fs.copyFileSync(dbPath, filePath); return { success: true, path: filePath }; }
+  
+  if (filePath) { 
+    try {
+      await db.backup(filePath);
+      return { success: true, path: filePath }; 
+    } catch (error) {
+      return { success: false, error: "Backup failed: " + error.message };
+    }
+  }
   return { success: false, error: "Backup cancelled" };
+});
+
+ipcMain.handle('import-data', async () => {
+  const dbPath = path.join(app.getPath('userData'), 'clinic.db');
+  
+  const { filePaths } = await dialog.showOpenDialog({ 
+    title: 'Select Backup File to Import', 
+    filters: [{ name: 'Database Files', extensions: ['db'] }],
+    properties: ['openFile']
+  });
+
+  if (filePaths && filePaths.length > 0) {
+    const selectedFile = filePaths[0];
+    try {
+      // 1. Schema Validation
+      const tempDb = new Database(selectedFile, { fileMustExist: true });
+      const tableCheck = tempDb.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('patients', 'settings')").all();
+      tempDb.close();
+      
+      if (tableCheck.length < 2) {
+        return { success: false, error: "Invalid database format. Missing required tables." };
+      }
+
+      // 2. Auto-Backup current database
+      const backupDir = path.join(app.getPath('userData'), 'auto_backups');
+      if (!fs.existsSync(backupDir)) {
+        fs.mkdirSync(backupDir);
+      }
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const autoBackupPath = path.join(backupDir, `clinic_pre_import_${timestamp}.db`);
+      fs.copyFileSync(dbPath, autoBackupPath);
+
+      // 3. Replace and Restart
+      if (db) {
+        db.close();
+      }
+      fs.copyFileSync(selectedFile, dbPath);
+      
+      // Clean up old WAL and SHM files to prevent corruption of the imported DB
+      const walPath = dbPath + '-wal';
+      const shmPath = dbPath + '-shm';
+      if (fs.existsSync(walPath)) fs.unlinkSync(walPath);
+      if (fs.existsSync(shmPath)) fs.unlinkSync(shmPath);
+
+      app.relaunch();
+      app.exit(0);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: "Failed to import database: " + error.message };
+    }
+  }
+  return { success: false, error: "Import cancelled" };
 });
 
 // Add this inside your IPC HANDLERS section in main.js

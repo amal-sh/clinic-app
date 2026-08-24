@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('api', {
   deleteTemplate: (id) => ipcRenderer.invoke('delete-template', id),
 
   backupData: () => ipcRenderer.invoke('backup-data'),
+  importData: () => ipcRenderer.invoke('import-data'),
 
   // Add this line inside contextBridge.exposeInMainWorld in preload.js
 bulkAddMedicines: (names) => ipcRenderer.invoke('bulk-add-medicines', names),
