@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Calendar, ChevronDown, ChevronUp, Pill, FileText, Clock, 
-  FilePlus, Copy, MoreVertical, Printer, FolderOpen, CheckCircle, AlertCircle 
+  FilePlus, Copy, MoreVertical, Printer, FolderOpen, CheckCircle, AlertCircle, Send
 } from 'lucide-react';
 import { generatePrescriptionHTML } from '../utils/printTemplate';
 import { generateCertificateHTML } from '../utils/certificateTemplate';
+import { generateReferralHTML } from '../utils/referralTemplate';
 
 const PatientHistory = ({ patient, onAddToRx, onBack }) => {
   const [history, setHistory] = useState([]);
@@ -148,8 +149,20 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
       const formatted = meds.map(m => ({ ...m, name: m.medicine }));
       const html = generatePrescriptionHTML(patient, formatted, visit.diagnosis, settings);
       await window.api.printPrescription(html);
-    } else {
-      const html = generateCertificateHTML(patient, visit.diagnosis, visit.start_date, visit.end_date, settings);
+    } else if (visit.type === 'CERT') {
+      // Older certificates have no stored issue date: fall back to the day it was saved
+      const issueDate = visit.issue_date || (visit.date || '').split(' ')[0];
+      const html = generateCertificateHTML(patient, visit.diagnosis, visit.start_date, visit.end_date, issueDate, visit.residency_work || '', settings);
+      await window.api.printPrescription(html);
+    } else if (visit.type === 'REF') {
+      const html = generateReferralHTML(patient, {
+        refDoctor: visit.ref_doctor,
+        refDepartment: visit.ref_department,
+        refHospital: visit.ref_hospital,
+        salutation: visit.salutation,
+        body: visit.body,
+        letterDate: visit.letter_date,
+      }, settings);
       await window.api.printPrescription(html);
     }
   };
@@ -164,7 +177,7 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
             <FolderOpen size={32} strokeWidth={1.5} />
           </div>
           <h3>No Medical History Found</h3>
-          <p>This patient has no previous prescriptions or certificates.</p>
+          <p>This patient has no previous prescriptions, certificates or referral letters.</p>
         </div>
         <style>{`
           .history-container {
@@ -217,22 +230,27 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
         const isExpanded = expandedKey === uniqueKey;
         const medicines = detailsCache[visit.id] || [];
         const isCert = visit.type === 'CERT';
+        const isRef = visit.type === 'REF';
+        const isRx = visit.type === 'RX';
+        const title = isRef
+          ? `Referred to ${[visit.ref_doctor, visit.ref_hospital].filter(Boolean).join(', ') || visit.ref_department || 'Specialist'}`
+          : (visit.diagnosis || 'General Checkup');
 
         return (
-          <div 
-            key={uniqueKey} 
-            className={`visit-card ${isExpanded ? 'active' : ''} ${isCert ? 'cert-border' : 'rx-border'}`}
+          <div
+            key={uniqueKey}
+            className={`visit-card ${isExpanded ? 'active' : ''} ${isRef ? 'ref-border' : isCert ? 'cert-border' : 'rx-border'}`}
             onClick={() => toggleRow(visit)}
           >
             {/* CARD HEADER */}
             <div className="card-header">
-              
+
               <div className="header-info">
-                <h3 className="card-title">{visit.diagnosis || 'General Checkup'}</h3>
+                <h3 className="card-title">{title}</h3>
                 <div className="badge-row">
-                   <div className={`type-badge ${isCert ? 'cert' : 'rx'}`}>
-                    {isCert ? <FileText size={10} /> : <Pill size={10} />}
-                    <span>{isCert ? 'CERTIFICATE' : 'PRESCRIPTION'}</span>
+                   <div className={`type-badge ${isRef ? 'ref' : isCert ? 'cert' : 'rx'}`}>
+                    {isRef ? <Send size={10} /> : isCert ? <FileText size={10} /> : <Pill size={10} />}
+                    <span>{isRef ? 'REFERRAL' : isCert ? 'CERTIFICATE' : 'PRESCRIPTION'}</span>
                   </div>
                   <div className="date-badge">
                     <Calendar size={12} strokeWidth={2.5} />
@@ -243,7 +261,7 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
               </div>
 
               <div className="header-actions">
-                {!isCert && (
+                {isRx && (
                   <>
                     <button 
                       className="btn-action edit" 
@@ -271,13 +289,13 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
 
                 <div className="menu-container">
                    <button 
-                    className={`menu-btn ${menuOpenId === visit.id ? 'active' : ''}`} 
-                    onClick={(e) => toggleMenu(e, visit.id)}
+                    className={`menu-btn ${menuOpenId === uniqueKey ? 'active' : ''}`}
+                    onClick={(e) => toggleMenu(e, uniqueKey)}
                    >
                      <MoreVertical size={16} />
                    </button>
-                   
-                   {menuOpenId === visit.id && (
+
+                   {menuOpenId === uniqueKey && (
                      <div className="menu-dropdown">
                        <button onClick={(e) => handleReprint(e, visit)}>
                          <Printer size={14} /> Reprint Original
@@ -295,7 +313,12 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
             {/* EXPANDED CONTENT */}
             {isExpanded && (
               <div className="card-content">
-                {!isCert ? (
+                {isRef ? (
+                  <div className="ref-content-box">
+                    {visit.ref_department && <div className="ref-meta">{visit.ref_department}</div>}
+                    <div className="ref-body">{visit.body}</div>
+                  </div>
+                ) : !isCert ? (
                   <div className="medicine-table">
                     <div className="med-thead">
                       <span>Medicine Name</span>
@@ -383,8 +406,32 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
           border-color: #f59e0b;
         }
 
+        .ref-border:hover {
+          border-color: #8b5cf6;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+          transform: translateY(-1px);
+        }
+        .ref-border.active {
+          box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+          border-color: #8b5cf6;
+        }
+
         .rx-border { border-left: 4px solid #0ea5e9; }
         .cert-border { border-left: 4px solid #f59e0b; }
+        .ref-border { border-left: 4px solid #8b5cf6; }
+
+        .ref-content-box { padding-top: 15px; }
+        .ref-meta { font-size: 12px; font-weight: 700; color: #6d28d9; margin-bottom: 8px; }
+        .ref-body {
+          white-space: pre-wrap;
+          padding: 12px 16px;
+          background: #f5f3ff;
+          border: 1px solid #ede9fe;
+          border-radius: 8px;
+          color: #334155;
+          font-size: 14px;
+          line-height: 1.6;
+        }
 
         /* --- HEADER LAYOUT --- */
         .card-header {
@@ -424,6 +471,7 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
         }
         .type-badge.rx { background: #eff6ff; color: #1e40af; border: 1px solid #dbeafe; }
         .type-badge.cert { background: #fffbeb; color: #92400e; border: 1px solid #fef3c7; }
+        .type-badge.ref { background: #f5f3ff; color: #5b21b6; border: 1px solid #ede9fe; }
 
         /* --- ACTIONS --- */
         .header-actions { display: flex; align-items: center; gap: 10px; }

@@ -1,7 +1,7 @@
 {
   "name": "clinic-app",
   "productName": "Clinic App",
-  "version": "2.1.0",
+  "version": "2.1.2",
   "description": "Clinic management application built with Electron and React.",
   "main": ".webpack/main",
   "private": true,

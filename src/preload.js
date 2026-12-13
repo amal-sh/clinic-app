@@ -21,6 +21,10 @@ contextBridge.exposeInMainWorld('api', {
   // --- Certificates (NEW) ---
   saveCertificate: (data) => ipcRenderer.invoke('save-certificate', data),
 
+  // --- Referral Letters ---
+  saveReferral: (data) => ipcRenderer.invoke('save-referral', data),
+  getReferralDoctors: () => ipcRenderer.invoke('get-referral-doctors'),
+
   // ... existing functions ...
   getSettings: () => ipcRenderer.invoke('get-settings'),
   saveSettings: (data) => ipcRenderer.invoke('save-settings', data),

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { ArrowLeft, FilePlus, History, Award } from 'lucide-react';
+import { ArrowLeft, FilePlus, History, Award, Send } from 'lucide-react';
 import Prescription from './Prescription.jsx';
 import PatientHistory from './PatientHistory.jsx';
 import Certificate from './Certificate.jsx';
+import Referral from './Referral.jsx';
 import { getLiveAge } from '../utils/ageHelper';
 
 const PatientView = ({ patient, onBack }) => {
@@ -53,7 +54,13 @@ const PatientView = ({ patient, onBack }) => {
             active={activeTab === 'cert'} 
             onClick={() => setActiveTab('cert')} 
             icon={<Award size={16} />} 
-            label="Certificate" 
+            label="Certificate"
+          />
+          <TabButton
+            active={activeTab === 'referral'}
+            onClick={() => setActiveTab('referral')}
+            icon={<Send size={16} />}
+            label="Referral"
           />
         </div>
       </div>
@@ -81,7 +88,14 @@ const PatientView = ({ patient, onBack }) => {
         {activeTab === 'cert' && (
           <Certificate 
             patient={patient} 
-            onBack={onBack} 
+            onBack={onBack}
+          />
+        )}
+
+        {activeTab === 'referral' && (
+          <Referral
+            patient={patient}
+            onBack={onBack}
           />
         )}
       </div>

@@ -74,6 +74,26 @@ function setupDatabase() {
     )
   `).run();
 
+  // Older databases lack these certificate columns: add them if missing
+  const certCols = db.prepare(`PRAGMA table_info(certificates)`).all().map(c => c.name);
+  if (!certCols.includes('residency_work')) db.prepare(`ALTER TABLE certificates ADD COLUMN residency_work TEXT`).run();
+  if (!certCols.includes('issue_date')) db.prepare(`ALTER TABLE certificates ADD COLUMN issue_date TEXT`).run();
+
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS referrals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      patient_id INTEGER NOT NULL,
+      ref_doctor TEXT,
+      ref_department TEXT,
+      ref_hospital TEXT,
+      salutation TEXT,
+      body TEXT,
+      letter_date TEXT,
+      created_at DATETIME,
+      FOREIGN KEY(patient_id) REFERENCES patients(id)
+    )
+  `).run();
+
   db.prepare(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`).run();
   db.prepare(`CREATE TABLE IF NOT EXISTS templates (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, diagnosis TEXT, medicines TEXT)`).run();
 
@@ -86,6 +106,7 @@ function setupDatabase() {
   // 3. Speeds up the "Last Visit" calculation (Sorts prescriptions/certs instantly)
   db.prepare(`CREATE INDEX IF NOT EXISTS idx_prescriptions_pid_date ON prescriptions(patient_id, date)`).run();
   db.prepare(`CREATE INDEX IF NOT EXISTS idx_certificates_pid_date ON certificates(patient_id, created_at)`).run();
+  db.prepare(`CREATE INDEX IF NOT EXISTS idx_referrals_pid_date ON referrals(patient_id, created_at)`).run();
 
   console.log('✅ Database connected at:', dbPath);
 }
@@ -138,7 +159,8 @@ ipcMain.handle('get-patients', async (event, searchQuery = '') => {
       SELECT p.*,
       MAX(
         COALESCE((SELECT date FROM prescriptions WHERE patient_id = p.id ORDER BY date DESC LIMIT 1), ''),
-        COALESCE((SELECT created_at FROM certificates WHERE patient_id = p.id ORDER BY created_at DESC LIMIT 1), '')
+        COALESCE((SELECT created_at FROM certificates WHERE patient_id = p.id ORDER BY created_at DESC LIMIT 1), ''),
+        COALESCE((SELECT created_at FROM referrals WHERE patient_id = p.id ORDER BY created_at DESC LIMIT 1), '')
       ) as last_visit
       FROM patients p
     `;
@@ -197,21 +219,59 @@ ipcMain.handle('get-inventory', async () => { return db.prepare('SELECT * FROM i
 
 ipcMain.handle('get-patient-history', async (event, patientId) => {
   const sql = `
-    SELECT id, diagnosis, date, 'RX' as type, NULL as start_date, NULL as end_date FROM prescriptions WHERE patient_id = ?
+    SELECT id, diagnosis, date, 'RX' as type, NULL as start_date, NULL as end_date,
+      NULL as residency_work, NULL as issue_date,
+      NULL as ref_doctor, NULL as ref_department, NULL as ref_hospital, NULL as salutation, NULL as body, NULL as letter_date
+      FROM prescriptions WHERE patient_id = ?
     UNION ALL
-    SELECT id, diagnosis, created_at as date, 'CERT' as type, start_date, end_date FROM certificates WHERE patient_id = ?
+    SELECT id, diagnosis, created_at as date, 'CERT' as type, start_date, end_date,
+      residency_work, issue_date,
+      NULL, NULL, NULL, NULL, NULL, NULL
+      FROM certificates WHERE patient_id = ?
+    UNION ALL
+    SELECT id, NULL as diagnosis, created_at as date, 'REF' as type, NULL, NULL,
+      NULL, NULL,
+      ref_doctor, ref_department, ref_hospital, salutation, body, letter_date
+      FROM referrals WHERE patient_id = ?
     ORDER BY date DESC
   `;
-  return db.prepare(sql).all(patientId, patientId);
+  return db.prepare(sql).all(patientId, patientId, patientId);
+});
+
+ipcMain.handle('save-referral', async (event, data) => {
+  try {
+    const { patientId, refDoctor, refDepartment, refHospital, salutation, body, letterDate } = data;
+    const createdAt = getLocalTimestamp();
+    const info = db.prepare(`
+      INSERT INTO referrals (patient_id, ref_doctor, ref_department, ref_hospital, salutation, body, letter_date, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(patientId, refDoctor, refDepartment, refHospital, salutation, body, letterDate, createdAt);
+    return { success: true, id: info.lastInsertRowid };
+  } catch (error) { return { success: false, error: error.message }; }
+});
+
+// Doctors referred to before, most recent first, for autocomplete
+ipcMain.handle('get-referral-doctors', async () => {
+  try {
+    return db.prepare(`
+      SELECT ref_doctor, ref_department, ref_hospital, MAX(created_at) as last_used
+      FROM referrals
+      WHERE ref_doctor IS NOT NULL AND ref_doctor != ''
+      GROUP BY ref_doctor, ref_department, ref_hospital
+      ORDER BY last_used DESC
+      LIMIT 100
+    `).all();
+  } catch (error) { return []; }
 });
 
 ipcMain.handle('get-prescription-details', async (event, id) => { return db.prepare('SELECT * FROM prescription_items WHERE prescription_id = ?').all(id); });
 
 ipcMain.handle('save-certificate', async (event, data) => {
   try {
-    const { patientId, diagnosis, startDate, endDate } = data;
-    const createdAt = getLocalTimestamp(); 
-    db.prepare(`INSERT INTO certificates (patient_id, diagnosis, start_date, end_date, created_at) VALUES (?, ?, ?, ?, ?)`).run(patientId, diagnosis, startDate, endDate, createdAt);
+    const { patientId, diagnosis, startDate, endDate, residencyWork, issueDate } = data;
+    const createdAt = getLocalTimestamp();
+    db.prepare(`INSERT INTO certificates (patient_id, diagnosis, start_date, end_date, residency_work, issue_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(patientId, diagnosis, startDate, endDate, residencyWork || '', issueDate || createdAt.split(' ')[0], createdAt);
     return { success: true };
   } catch (error) { return { success: false, error: error.message }; }
 });
@@ -448,6 +508,9 @@ ipcMain.handle('delete-patient', async (event, id) => {
 
       // 3. Delete certificates
       db.prepare('DELETE FROM certificates WHERE patient_id = ?').run(id);
+
+      // 3b. Delete referral letters
+      db.prepare('DELETE FROM referrals WHERE patient_id = ?').run(id);
 
       // 4. Finally, delete the patient
       db.prepare('DELETE FROM patients WHERE id = ?').run(id);

@@ -1,4 +1,8 @@
 export const generateCertificateHTML = (patient, diagnosis, startDate, endDate, issueDate, residencyWork, settings = {}) => {
+  // Certificates saved before these fields existed have no issue date or residency
+  issueDate = issueDate || new Date().toISOString().split('T')[0];
+  residencyWork = residencyWork || '';
+
   const formatDateFull = (dateStr) => {
     return new Date(dateStr).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   };

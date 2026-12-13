@@ -79,7 +79,7 @@ const Certificate = ({ patient, onBack }) => {
   const handleSave = async (shouldPrint) => {
     if (!validate()) return;
     const cleanDiagnosis = diagnosis.trim().replace(/,\s*$/, '');
-    const payload = { patientId: patient.id, diagnosis: cleanDiagnosis, startDate, endDate, residencyWork };
+    const payload = { patientId: patient.id, diagnosis: cleanDiagnosis, startDate, endDate, residencyWork, issueDate };
     const result = await window.api.saveCertificate(payload);
 
     if (result.success) {
