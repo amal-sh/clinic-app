@@ -94,6 +94,19 @@ function setupDatabase() {
     )
   `).run();
 
+  // kind is 'WORK' or 'SURGERY'; data holds that form's fields as JSON
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS fitness_certificates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      patient_id INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      data TEXT NOT NULL,
+      issue_date TEXT,
+      created_at DATETIME,
+      FOREIGN KEY(patient_id) REFERENCES patients(id)
+    )
+  `).run();
+
   db.prepare(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`).run();
   db.prepare(`CREATE TABLE IF NOT EXISTS templates (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, diagnosis TEXT, medicines TEXT)`).run();
 
@@ -107,6 +120,7 @@ function setupDatabase() {
   db.prepare(`CREATE INDEX IF NOT EXISTS idx_prescriptions_pid_date ON prescriptions(patient_id, date)`).run();
   db.prepare(`CREATE INDEX IF NOT EXISTS idx_certificates_pid_date ON certificates(patient_id, created_at)`).run();
   db.prepare(`CREATE INDEX IF NOT EXISTS idx_referrals_pid_date ON referrals(patient_id, created_at)`).run();
+  db.prepare(`CREATE INDEX IF NOT EXISTS idx_fitness_pid_date ON fitness_certificates(patient_id, created_at)`).run();
 
   console.log('✅ Database connected at:', dbPath);
 }
@@ -160,7 +174,8 @@ ipcMain.handle('get-patients', async (event, searchQuery = '') => {
       MAX(
         COALESCE((SELECT date FROM prescriptions WHERE patient_id = p.id ORDER BY date DESC LIMIT 1), ''),
         COALESCE((SELECT created_at FROM certificates WHERE patient_id = p.id ORDER BY created_at DESC LIMIT 1), ''),
-        COALESCE((SELECT created_at FROM referrals WHERE patient_id = p.id ORDER BY created_at DESC LIMIT 1), '')
+        COALESCE((SELECT created_at FROM referrals WHERE patient_id = p.id ORDER BY created_at DESC LIMIT 1), ''),
+        COALESCE((SELECT created_at FROM fitness_certificates WHERE patient_id = p.id ORDER BY created_at DESC LIMIT 1), '')
       ) as last_visit
       FROM patients p
     `;
@@ -221,21 +236,38 @@ ipcMain.handle('get-patient-history', async (event, patientId) => {
   const sql = `
     SELECT id, diagnosis, date, 'RX' as type, NULL as start_date, NULL as end_date,
       NULL as residency_work, NULL as issue_date,
-      NULL as ref_doctor, NULL as ref_department, NULL as ref_hospital, NULL as salutation, NULL as body, NULL as letter_date
+      NULL as ref_doctor, NULL as ref_department, NULL as ref_hospital, NULL as salutation, NULL as body, NULL as letter_date,
+      NULL as fit_kind, NULL as fit_data
       FROM prescriptions WHERE patient_id = ?
     UNION ALL
     SELECT id, diagnosis, created_at as date, 'CERT' as type, start_date, end_date,
       residency_work, issue_date,
-      NULL, NULL, NULL, NULL, NULL, NULL
+      NULL, NULL, NULL, NULL, NULL, NULL,
+      NULL, NULL
       FROM certificates WHERE patient_id = ?
     UNION ALL
     SELECT id, NULL as diagnosis, created_at as date, 'REF' as type, NULL, NULL,
       NULL, NULL,
-      ref_doctor, ref_department, ref_hospital, salutation, body, letter_date
+      ref_doctor, ref_department, ref_hospital, salutation, body, letter_date,
+      NULL, NULL
       FROM referrals WHERE patient_id = ?
+    UNION ALL
+    SELECT id, NULL, created_at as date, 'FIT' as type, NULL, NULL,
+      NULL, issue_date,
+      NULL, NULL, NULL, NULL, NULL, NULL,
+      kind, data
+      FROM fitness_certificates WHERE patient_id = ?
     ORDER BY date DESC
   `;
-  return db.prepare(sql).all(patientId, patientId, patientId);
+  return db.prepare(sql).all(patientId, patientId, patientId, patientId);
+});
+
+ipcMain.handle('save-fitness', async (event, { patientId, kind, data, issueDate }) => {
+  try {
+    const info = db.prepare(`INSERT INTO fitness_certificates (patient_id, kind, data, issue_date, created_at) VALUES (?, ?, ?, ?, ?)`)
+      .run(patientId, kind, JSON.stringify(data), issueDate, getLocalTimestamp());
+    return { success: true, id: info.lastInsertRowid };
+  } catch (error) { return { success: false, error: error.message }; }
 });
 
 ipcMain.handle('save-referral', async (event, data) => {
@@ -323,7 +355,7 @@ ipcMain.handle('get-dashboard-stats', async () => {
       SELECT COUNT(*) as count FROM (
         SELECT date FROM prescriptions WHERE date LIKE ?
         UNION ALL
-        SELECT created_at FROM certificates WHERE created_at LIKE ?
+        SELECT created_at FROM (SELECT created_at FROM certificates UNION ALL SELECT created_at FROM fitness_certificates) WHERE created_at LIKE ?
       )
     `).get(`${todayStr}%`, `${todayStr}%`).count;
 
@@ -332,7 +364,7 @@ ipcMain.handle('get-dashboard-stats', async () => {
       SELECT COUNT(*) as count FROM (
         SELECT date FROM prescriptions WHERE date LIKE ?
         UNION ALL
-        SELECT created_at FROM certificates WHERE created_at LIKE ?
+        SELECT created_at FROM (SELECT created_at FROM certificates UNION ALL SELECT created_at FROM fitness_certificates) WHERE created_at LIKE ?
       )
     `).get(`${currentMonth}%`, `${currentMonth}%`).count;
 
@@ -349,7 +381,7 @@ ipcMain.handle('get-dashboard-stats', async () => {
         SELECT COUNT(*) as c FROM (
           SELECT date FROM prescriptions WHERE date LIKE ?
           UNION ALL
-          SELECT created_at FROM certificates WHERE created_at LIKE ?
+          SELECT created_at FROM (SELECT created_at FROM certificates UNION ALL SELECT created_at FROM fitness_certificates) WHERE created_at LIKE ?
         )
       `).get(`${dayStr}%`, `${dayStr}%`).c;
       
@@ -365,7 +397,7 @@ ipcMain.handle('get-dashboard-stats', async () => {
         SELECT COUNT(*) as c FROM (
           SELECT date FROM prescriptions WHERE date LIKE ?
           UNION ALL
-          SELECT created_at FROM certificates WHERE created_at LIKE ?
+          SELECT created_at FROM (SELECT created_at FROM certificates UNION ALL SELECT created_at FROM fitness_certificates) WHERE created_at LIKE ?
         )
       `).get(`${monthStr}%`, `${monthStr}%`).c;
       yearlyStats.push({ label: months[i], count });
@@ -511,6 +543,9 @@ ipcMain.handle('delete-patient', async (event, id) => {
 
       // 3b. Delete referral letters
       db.prepare('DELETE FROM referrals WHERE patient_id = ?').run(id);
+
+      // 3c. Delete fitness certificates
+      db.prepare('DELETE FROM fitness_certificates WHERE patient_id = ?').run(id);
 
       // 4. Finally, delete the patient
       db.prepare('DELETE FROM patients WHERE id = ?').run(id);

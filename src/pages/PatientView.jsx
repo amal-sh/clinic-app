@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { ArrowLeft, FilePlus, History, Award, Send } from 'lucide-react';
+import { ArrowLeft, FilePlus, History, Award, Send, HeartPulse } from 'lucide-react';
 import Prescription from './Prescription.jsx';
 import PatientHistory from './PatientHistory.jsx';
 import Certificate from './Certificate.jsx';
 import Referral from './Referral.jsx';
+import Fitness from './Fitness.jsx';
 import { getLiveAge } from '../utils/ageHelper';
 
 const PatientView = ({ patient, onBack }) => {
@@ -62,6 +63,12 @@ const PatientView = ({ patient, onBack }) => {
             icon={<Send size={16} />}
             label="Referral"
           />
+          <TabButton
+            active={activeTab === 'fitness'}
+            onClick={() => setActiveTab('fitness')}
+            icon={<HeartPulse size={16} />}
+            label="Fitness"
+          />
         </div>
       </div>
 
@@ -92,6 +99,13 @@ const PatientView = ({ patient, onBack }) => {
           />
         )}
 
+        {activeTab === 'fitness' && (
+          <Fitness
+            patient={patient}
+            onBack={onBack}
+          />
+        )}
+
         {activeTab === 'referral' && (
           <Referral
             patient={patient}
@@ -117,6 +131,8 @@ const PatientView = ({ patient, onBack }) => {
           display: flex;
           justify-content: space-between;
           align-items: center;
+          flex-wrap: wrap;
+          gap: 12px;
           box-shadow: 0 1px 2px rgba(0,0,0,0.02);
           z-index: 10;
         }
@@ -167,6 +183,7 @@ const PatientView = ({ patient, onBack }) => {
           color: #64748b;
           font-size: 14px;
           font-weight: 500;
+          white-space: nowrap;
         }
 
         .dot {
@@ -187,8 +204,8 @@ const PatientView = ({ patient, onBack }) => {
         .tab-btn {
           display: flex;
           align-items: center;
-          gap: 8px;
-          padding: 8px 16px;
+          gap: 6px;
+          padding: 8px 10px;
           border-radius: 8px;
           border: none;
           font-size: 13px;

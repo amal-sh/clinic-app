@@ -1,11 +1,30 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Calendar, ChevronDown, ChevronUp, Pill, FileText, Clock, 
-  FilePlus, Copy, MoreVertical, Printer, FolderOpen, CheckCircle, AlertCircle, Send
+  FilePlus, Copy, MoreVertical, Printer, FolderOpen, CheckCircle, AlertCircle, Send, HeartPulse
 } from 'lucide-react';
 import { generatePrescriptionHTML } from '../utils/printTemplate';
 import { generateCertificateHTML } from '../utils/certificateTemplate';
 import { generateReferralHTML } from '../utils/referralTemplate';
+import { generateFitnessHTML } from '../utils/fitnessTemplate';
+
+const fitnessTitle = (kind, data) => kind === 'SURGERY'
+  ? `${data.status === 'UNFIT' ? 'Unfit' : 'Fit'} for Surgery (${data.anaesthesia})`
+  : 'Fit to Join Duty';
+
+const fitnessSummary = (kind, data) => {
+  if (kind !== 'SURGERY') return data.designation ? `Designation: ${data.designation}` : 'No designation entered';
+  return [
+    `To: ${data.referTo}`,
+    data.history?.length && `H/o: ${data.history.join(', ')}`,
+    data.pulse && `Pulse: ${data.pulse} /min`,
+    data.bpSystolic && `Blood Pressure: ${data.bpSystolic}/${data.bpDiastolic} mmHg`,
+    data.rbs && `Random Blood Sugar: ${data.rbs} mg/dL`,
+    data.hb && `Haemoglobin: ${data.hb} g/dL`,
+    data.creatinine && `Serum Creatinine: ${data.creatinine} mg/dL`,
+    data.ecg && `ECG: ${data.ecg}`,
+  ].filter(Boolean).join('\n');
+};
 
 const PatientHistory = ({ patient, onAddToRx, onBack }) => {
   const [history, setHistory] = useState([]);
@@ -164,6 +183,9 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
         letterDate: visit.letter_date,
       }, settings);
       await window.api.printPrescription(html);
+    } else if (visit.type === 'FIT') {
+      const html = generateFitnessHTML(patient, visit.fit_kind, JSON.parse(visit.fit_data), visit.issue_date, settings);
+      await window.api.printPrescription(html);
     }
   };
 
@@ -177,7 +199,7 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
             <FolderOpen size={32} strokeWidth={1.5} />
           </div>
           <h3>No Medical History Found</h3>
-          <p>This patient has no previous prescriptions, certificates or referral letters.</p>
+          <p>This patient has no previous prescriptions, certificates, referral letters or fitness certificates.</p>
         </div>
         <style>{`
           .history-container {
@@ -232,14 +254,16 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
         const isCert = visit.type === 'CERT';
         const isRef = visit.type === 'REF';
         const isRx = visit.type === 'RX';
-        const title = isRef
+        const isFit = visit.type === 'FIT';
+        const fitData = isFit ? JSON.parse(visit.fit_data) : null;
+        const title = isFit ? fitnessTitle(visit.fit_kind, fitData) : isRef
           ? `Referred to ${[visit.ref_doctor, visit.ref_hospital].filter(Boolean).join(', ') || visit.ref_department || 'Specialist'}`
           : (visit.diagnosis || 'General Checkup');
 
         return (
           <div
             key={uniqueKey}
-            className={`visit-card ${isExpanded ? 'active' : ''} ${isRef ? 'ref-border' : isCert ? 'cert-border' : 'rx-border'}`}
+            className={`visit-card ${isExpanded ? 'active' : ''} ${isFit ? 'fit-border' : isRef ? 'ref-border' : isCert ? 'cert-border' : 'rx-border'}`}
             onClick={() => toggleRow(visit)}
           >
             {/* CARD HEADER */}
@@ -248,9 +272,9 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
               <div className="header-info">
                 <h3 className="card-title">{title}</h3>
                 <div className="badge-row">
-                   <div className={`type-badge ${isRef ? 'ref' : isCert ? 'cert' : 'rx'}`}>
-                    {isRef ? <Send size={10} /> : isCert ? <FileText size={10} /> : <Pill size={10} />}
-                    <span>{isRef ? 'REFERRAL' : isCert ? 'CERTIFICATE' : 'PRESCRIPTION'}</span>
+                   <div className={`type-badge ${isFit ? 'fit' : isRef ? 'ref' : isCert ? 'cert' : 'rx'}`}>
+                    {isFit ? <HeartPulse size={10} /> : isRef ? <Send size={10} /> : isCert ? <FileText size={10} /> : <Pill size={10} />}
+                    <span>{isFit ? 'FITNESS CERTIFICATE' : isRef ? 'REFERRAL' : isCert ? 'CERTIFICATE' : 'PRESCRIPTION'}</span>
                   </div>
                   <div className="date-badge">
                     <Calendar size={12} strokeWidth={2.5} />
@@ -313,7 +337,11 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
             {/* EXPANDED CONTENT */}
             {isExpanded && (
               <div className="card-content">
-                {isRef ? (
+                {isFit ? (
+                  <div className="ref-content-box">
+                    <div className="fit-body">{fitnessSummary(visit.fit_kind, fitData)}</div>
+                  </div>
+                ) : isRef ? (
                   <div className="ref-content-box">
                     {visit.ref_department && <div className="ref-meta">{visit.ref_department}</div>}
                     <div className="ref-body">{visit.body}</div>
@@ -420,6 +448,19 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
         .cert-border { border-left: 4px solid #f59e0b; }
         .ref-border { border-left: 4px solid #8b5cf6; }
 
+        .fit-border { border-left: 4px solid #10b981; }
+        .fit-border:hover, .fit-border.active { border-color: #10b981; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .fit-body {
+          white-space: pre-wrap;
+          padding: 12px 16px;
+          background: #ecfdf5;
+          border: 1px solid #d1fae5;
+          border-radius: 8px;
+          color: #334155;
+          font-size: 14px;
+          line-height: 1.6;
+        }
+
         .ref-content-box { padding-top: 15px; }
         .ref-meta { font-size: 12px; font-weight: 700; color: #6d28d9; margin-bottom: 8px; }
         .ref-body {
@@ -471,6 +512,7 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
         }
         .type-badge.rx { background: #eff6ff; color: #1e40af; border: 1px solid #dbeafe; }
         .type-badge.cert { background: #fffbeb; color: #92400e; border: 1px solid #fef3c7; }
+        .type-badge.fit { background: #ecfdf5; color: #065f46; border: 1px solid #d1fae5; }
         .type-badge.ref { background: #f5f3ff; color: #5b21b6; border: 1px solid #ede9fe; }
 
         /* --- ACTIONS --- */
