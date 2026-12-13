@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Printer, Save, Eye, FileText, X, CheckCircle, MapPin, Zap } from 'lucide-react';
 import { generateCertificateHTML } from '../utils/certificateTemplate';
+import { useSaveLock } from '../utils/useSaveLock';
 
 const Certificate = ({ patient, onBack }) => {
   const [diagnosis, setDiagnosis] = useState('');
@@ -25,6 +26,7 @@ const Certificate = ({ patient, onBack }) => {
 
   const [showPreview, setShowPreview] = useState(false);
   const [previewContent, setPreviewContent] = useState('');
+  const { saving, lock, unlock } = useSaveLock();
 
   useEffect(() => {
     loadData();
@@ -80,11 +82,12 @@ const Certificate = ({ patient, onBack }) => {
     if (!validate()) return;
     const cleanDiagnosis = diagnosis.trim().replace(/,\s*$/, '');
     const payload = { patientId: patient.id, diagnosis: cleanDiagnosis, startDate, endDate, residencyWork, issueDate };
+    if (!lock()) return;
     const result = await window.api.saveCertificate(payload);
 
     if (result.success) {
       if (shouldPrint) {
-        const html = previewContent || generateCertificateHTML(patient, cleanDiagnosis, startDate, endDate, issueDate, residencyWork, settings);
+        const html = generateCertificateHTML(patient, cleanDiagnosis, startDate, endDate, issueDate, residencyWork, settings);
         await window.api.printPrescription(html);
         showToast("✅ Saved & Sent to Printer", "success");
       } else {
@@ -92,6 +95,7 @@ const Certificate = ({ patient, onBack }) => {
       }
       setTimeout(() => onBack(), 1500);
     } else {
+      unlock();
       showToast("❌ Error: " + result.error, "error");
     }
   };
@@ -112,8 +116,8 @@ const Certificate = ({ patient, onBack }) => {
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', position: 'relative' }}>
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '20px', gap: '10px' }}>
         <button className="btn btn-secondary hover-effect" onClick={handlePreview}><Eye size={18} /> Preview</button>
-        <button className="btn btn-secondary hover-effect" onClick={() => handleSave(false)}><Save size={18} /> Save Only</button>
-        <button className="btn btn-primary hover-effect" onClick={() => handleSave(true)}><Printer size={18} /> Save & Print</button>
+        <button className="btn btn-secondary hover-effect" onClick={() => handleSave(false)} disabled={saving}><Save size={18} /> Save Only</button>
+        <button className="btn btn-primary hover-effect" onClick={() => handleSave(true)} disabled={saving}><Printer size={18} /> Save & Print</button>
       </div>
 
       <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
@@ -175,7 +179,7 @@ const Certificate = ({ patient, onBack }) => {
             <div style={{ padding: '16px 24px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc' }}>
               <h3 style={{ margin: 0, color: '#334155' }}>Certificate Preview ({settings.paperSize})</h3>
               <div style={{ display: 'flex', gap: '10px' }}>
-                <button className="btn btn-primary" onClick={() => handleSave(true)}><Printer size={16} /> Print Now</button>
+                <button className="btn btn-primary" onClick={() => handleSave(true)} disabled={saving}><Printer size={16} /> Print Now</button>
                 <button className="btn btn-secondary" onClick={() => setShowPreview(false)} style={{ padding: '8px' }}><X size={20} /></button>
               </div>
             </div>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, Printer, Save, Trash2, CheckCircle, Eye, X, Zap, AlertCircle } from 'lucide-react';
 import { generatePrescriptionHTML } from '../utils/printTemplate';
+import { useSaveLock } from '../utils/useSaveLock';
 
 const PREFIX_REGEX = /^(?:(?:TAB|CAP|SYR|INJ|OINT|GEL|CRM|SOL|SUSP|DRP|GTT|PWDR)\.?\s*|(?:T|C|S|I)(?:\.|\s)\s*)/i;
 
@@ -17,6 +18,7 @@ const Prescription = ({ patient, onBack, hideHeader, initialData, onDataLoaded }
   const [toast, setToast] = useState(null);
   const [showPreview, setShowPreview] = useState(false);
   const [previewContent, setPreviewContent] = useState('');
+  const { saving, lock, unlock } = useSaveLock();
   const [activeSearch, setActiveSearch] = useState({ row: null, field: null });
   const [showDiagSuggestions, setShowDiagSuggestions] = useState(false);
 
@@ -188,11 +190,12 @@ const Prescription = ({ patient, onBack, hideHeader, initialData, onDataLoaded }
     }));
 
     const payload = { patientId: patient.id, diagnosis: finalDiagnosis, medicines: finalMedicines };
+    if (!lock()) return;
     const result = await window.api.savePrescription(payload);
     
     if (result.success) {
       if (shouldPrint) {
-        const html = previewContent || generatePrescriptionHTML(patient, finalMedicines, finalDiagnosis, settings);
+        const html = generatePrescriptionHTML(patient, finalMedicines, finalDiagnosis, settings);
         await window.api.printPrescription(html);
         showToast("Saved & Sent to Printer", "success");
       } else {
@@ -200,6 +203,7 @@ const Prescription = ({ patient, onBack, hideHeader, initialData, onDataLoaded }
       }
       setTimeout(() => onBack(), 1500);
     } else {
+      unlock();
       showToast("Error: " + result.error, "error");
     }
   };
@@ -212,8 +216,8 @@ const Prescription = ({ patient, onBack, hideHeader, initialData, onDataLoaded }
   const ActionButtons = () => (
     <>
       <button className="btn btn-secondary hover-effect" onClick={handlePreview}><Eye size={18} /> Preview</button>
-      <button className="btn btn-secondary hover-effect" onClick={() => handleSave(false)}><Save size={18} /> Save Only</button>
-      <button className="btn btn-primary hover-effect" onClick={() => handleSave(true)}><Printer size={18} /> Save & Print</button>
+      <button className="btn btn-secondary hover-effect" onClick={() => handleSave(false)} disabled={saving}><Save size={18} /> Save Only</button>
+      <button className="btn btn-primary hover-effect" onClick={() => handleSave(true)} disabled={saving}><Printer size={18} /> Save & Print</button>
     </>
   );
 
@@ -330,7 +334,7 @@ const Prescription = ({ patient, onBack, hideHeader, initialData, onDataLoaded }
             <div style={{ padding: '16px 24px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc' }}>
               <h3 style={{ margin: 0, color: '#334155' }}>Prescription Preview ({settings.paperSize})</h3>
               <div style={{ display: 'flex', gap: '10px' }}>
-                <button className="btn btn-primary" onClick={() => handleSave(true)}><Printer size={16} /> Print Now</button>
+                <button className="btn btn-primary" onClick={() => handleSave(true)} disabled={saving}><Printer size={16} /> Print Now</button>
                 <button className="btn btn-secondary" onClick={() => setShowPreview(false)} style={{ padding: '8px' }}><X size={20} /></button>
               </div>
             </div>

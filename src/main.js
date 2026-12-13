@@ -562,6 +562,7 @@ const createWindow = () => {
   const mainWindow = new BrowserWindow({ width: 1200, height: 800, webPreferences: { preload: MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY, nodeIntegration: false, contextIsolation: true } });
   mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
 };
-app.on('ready', () => { setupDatabase(); createWindow(); });
+// whenReady, not on('ready'): the event can fire before this file has finished loading
+app.whenReady().then(() => { setupDatabase(); createWindow(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

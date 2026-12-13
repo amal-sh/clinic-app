@@ -7,6 +7,7 @@ import { generatePrescriptionHTML } from '../utils/printTemplate';
 import { generateCertificateHTML } from '../utils/certificateTemplate';
 import { generateReferralHTML } from '../utils/referralTemplate';
 import { generateFitnessHTML } from '../utils/fitnessTemplate';
+import { useSaveLock } from '../utils/useSaveLock';
 
 const fitnessTitle = (kind, data) => kind === 'SURGERY'
   ? `${data.status === 'UNFIT' ? 'Unfit' : 'Fit'} for Surgery (${data.anaesthesia})`
@@ -33,6 +34,7 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
   const [expandedKey, setExpandedKey] = useState(null); 
   const [detailsCache, setDetailsCache] = useState({});
   const [actionLoading, setActionLoading] = useState(null);
+  const { lock, unlock } = useSaveLock();
   
   const [toast, setToast] = useState(null);
   const [menuOpenId, setMenuOpenId] = useState(null);
@@ -131,6 +133,7 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
 
   const handlePrintAsNew = async (e, visit) => {
     e.stopPropagation();
+    if (!lock()) return;
     setActionLoading(visit.id);
     try {
       const meds = detailsCache[visit.id] || await fetchDetails(visit.id);
@@ -151,12 +154,14 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
         }, 1500);
       } else {
         showToast("Error saving prescription", "error");
+        setActionLoading(null);
+        unlock();
       }
     } catch (err) {
       console.error(err);
       showToast("System Error", "error");
-    } finally {
       setActionLoading(null);
+      unlock();
     }
   };
 
@@ -322,7 +327,7 @@ const PatientHistory = ({ patient, onAddToRx, onBack }) => {
                    {menuOpenId === uniqueKey && (
                      <div className="menu-dropdown">
                        <button onClick={(e) => handleReprint(e, visit)}>
-                         <Printer size={14} /> Reprint Original
+                         <Printer size={14} /> Print as new
                        </button>
                      </div>
                    )}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Printer, Save, Eye, X, CheckCircle, HeartPulse, Briefcase, Stethoscope } from 'lucide-react';
 import { generateFitnessHTML } from '../utils/fitnessTemplate';
-import { getLiveAge } from '../utils/ageHelper';
+import { useSaveLock } from '../utils/useSaveLock';
 
 // Suggestions only: the doctor can type anything else
 const SPECIALISTS = [
@@ -73,7 +73,7 @@ const Fitness = ({ patient, onBack }) => {
   const [toast, setToast] = useState(null);
   const [previewContent, setPreviewContent] = useState('');
   const [showPreview, setShowPreview] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const { saving, lock, unlock } = useSaveLock();
 
   useEffect(() => { window.api.getSettings().then(setSettings); }, []);
 
@@ -91,12 +91,10 @@ const Fitness = ({ patient, onBack }) => {
   };
 
   const certificateData = () => {
-    const age = getLiveAge(patient);
-    if (kind === 'WORK') return { age, designation: designation.trim() };
+    if (kind === 'WORK') return { designation: designation.trim() };
     const { otherHistory, ...rest } = surgery;
     return {
       ...rest,
-      age,
       referTo: surgery.referTo.trim(),
       ecg: surgery.ecg.trim(),
       // Always listed in the same order, with anything typed at the end
@@ -123,8 +121,7 @@ const Fitness = ({ patient, onBack }) => {
   };
 
   const handleSave = async (shouldPrint) => {
-    if (saving || !validate()) return;
-    setSaving(true);
+    if (!validate() || !lock()) return;
     const data = certificateData();
     const result = await window.api.saveFitness({ patientId: patient.id, kind, data, issueDate });
 
@@ -137,7 +134,7 @@ const Fitness = ({ patient, onBack }) => {
       }
       setTimeout(() => onBack(), 1500);
     } else {
-      setSaving(false);
+      unlock();
       showToast('❌ Error: ' + result.error, 'error');
     }
   };

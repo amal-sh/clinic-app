@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Printer, Save, Eye, X, CheckCircle, Send, UserCheck } from 'lucide-react';
 import { generateReferralHTML, REFERRAL_OPENING, DEFAULT_REFERRAL_BODY } from '../utils/referralTemplate';
+import { useSaveLock } from '../utils/useSaveLock';
 
 const SALUTATIONS = ['Respected Sir/Madam,', 'Dear Sir/Madam,', 'Dear Doctor,'];
 
@@ -53,7 +54,7 @@ const Referral = ({ patient, onBack }) => {
   const [toast, setToast] = useState(null);
   const [showPreview, setShowPreview] = useState(false);
   const [previewContent, setPreviewContent] = useState('');
-  const [saving, setSaving] = useState(false);
+  const { saving, lock, unlock } = useSaveLock();
 
   useEffect(() => {
     (async () => {
@@ -115,8 +116,7 @@ const Referral = ({ patient, onBack }) => {
   };
 
   const handleSave = async (shouldPrint) => {
-    if (!validate() || saving) return;
-    setSaving(true);
+    if (!validate() || !lock()) return;
     const data = letterData();
     const result = await window.api.saveReferral({ patientId: patient.id, ...data });
 
@@ -129,7 +129,7 @@ const Referral = ({ patient, onBack }) => {
       }
       setTimeout(() => onBack(), 1500);
     } else {
-      setSaving(false);
+      unlock();
       showToast('❌ Error: ' + result.error, 'error');
     }
   };

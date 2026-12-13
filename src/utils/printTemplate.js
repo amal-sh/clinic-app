@@ -1,4 +1,5 @@
 import { marinaLogo } from './marinaLogo';
+import { getLiveAge } from './ageHelper';
 
 export const generatePrescriptionHTML = (patient, medicines, diagnosis, settings = {}) => {
   const isMarina = settings.letterheadTemplate === 'marina';
@@ -154,7 +155,7 @@ export const generatePrescriptionHTML = (patient, medicines, diagnosis, settings
       </div>
 
       <div class="patient-info">
-        <div class="p-details"><b>${patient.name}</b> &nbsp;&nbsp;&nbsp; (${patient.age} / ${patient.gender})</div>
+        <div class="p-details"><b>${patient.name}</b> &nbsp;&nbsp;&nbsp; (${getLiveAge(patient)} / ${patient.gender})</div>
         <div class="p-date"><b>Date:</b> ${dateTimeDisplay}</div>
       </div>
 
@@ -341,7 +342,7 @@ const generateMarinaHTML = (patient, medicines, diagnosis, settings, dateTimeDis
       <div class="thin-line"></div>
 
       <div class="patient-info">
-        <div class="p-details"><b>${patient.name}</b> &nbsp;&nbsp;&nbsp; (${patient.age} / ${patient.gender})</div>
+        <div class="p-details"><b>${patient.name}</b> &nbsp;&nbsp;&nbsp; (${getLiveAge(patient)} / ${patient.gender})</div>
         <div class="p-date"><b>Date:</b> ${dateTimeDisplay}</div>
       </div>
 

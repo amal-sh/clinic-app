@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, User, Phone, Edit2, Trash2, X, Save, AlertTriangle } from 'lucide-react';
-import { getLiveAge } from '../utils/ageHelper';
+import { getLiveAge, toStoredAge } from '../utils/ageHelper';
+import { useSaveLock } from '../utils/useSaveLock';
 
 // Debounce helper
 const useDebounce = (value, delay) => {
@@ -20,6 +21,7 @@ const Patients = ({ onPatientSelect }) => {
   const [age, setAge] = useState('');
   const [gender, setGender] = useState('Male');
   const [phone, setPhone] = useState('');
+  const { lock, unlock } = useSaveLock();
 
   // Modals State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -47,7 +49,8 @@ const Patients = ({ onPatientSelect }) => {
   // --- ADD PATIENT ---
   const handleAdd = async () => {
     const newPatient = { name, age, gender, phone };
-    const result = await window.api.addPatient(newPatient);
+    if (!lock()) return;
+    const result = await window.api.addPatient(newPatient).finally(() => unlock());
     if (result.success) {
       setName(''); setAge(''); setPhone('');
       loadPatients(''); 
@@ -78,16 +81,17 @@ const Patients = ({ onPatientSelect }) => {
   // --- EDIT LOGIC ---
   const openEditModal = (e, patient) => {
     e.stopPropagation();
-    setEditingPatient({ ...patient }); 
+    const currentAge = getLiveAge(patient);
+    setEditingPatient({ ...patient, age: currentAge === '-' ? '' : currentAge }); 
     setIsEditModalOpen(true);
   };
 
   const handleEditSave = async () => {
-    if (!editingPatient.name || !editingPatient.age) {
+    if (!editingPatient.name || editingPatient.age === '') {
       alert("Name and Age are required.");
       return;
     }
-    const result = await window.api.updatePatient(editingPatient);
+    const result = await window.api.updatePatient({ ...editingPatient, age: toStoredAge(editingPatient, editingPatient.age) });
     if (result.success) {
       setIsEditModalOpen(false);
       setEditingPatient(null);

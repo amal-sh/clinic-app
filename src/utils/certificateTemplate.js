@@ -1,3 +1,5 @@
+import { getLetterhead } from './letterhead';
+
 export const generateCertificateHTML = (patient, diagnosis, startDate, endDate, issueDate, residencyWork, settings = {}) => {
   // Certificates saved before these fields existed have no issue date or residency
   issueDate = issueDate || new Date().toISOString().split('T')[0];
@@ -25,6 +27,7 @@ export const generateCertificateHTML = (patient, diagnosis, startDate, endDate, 
   const endStr = formatDateFull(endDate);
 
   const isA5 = settings.paperSize === 'A5';
+  const marina = settings.letterheadTemplate === 'marina' ? getLetterhead(settings) : null;
   
   const scale = {
     padding: isA5 ? '10mm' : '15mm',
@@ -38,12 +41,12 @@ export const generateCertificateHTML = (patient, diagnosis, startDate, endDate, 
   const prefix = patient.gender === 'Male' ? 'Mr.' : (patient.gender === 'Female' ? 'Mrs.' : 'Mr./Mrs.');
   const pronoun = patient.gender === 'Male' ? 'He' : (patient.gender === 'Female' ? 'She' : 'He/She');
 
-  const docName = settings.doctorName || "Dr. SHANTO T.R.";
+  const docName = marina ? marina.docName : settings.doctorName || "Dr. SHANTO T.R.";
   const docReg = settings.regNumber || "26315"; 
   const clinicName = settings.clinicName || "Dr. SHANTO'S CLINIC";
   const address = settings.address || "PERINJANAM, THRISSUR";
   const phone = settings.phone || "9495280251";
-  const place = address ? address.split(',')[0] : "City";
+  const place = marina ? marina.place : address ? address.split(',')[0] : "City";
 
   // Omit residency if input is empty
   const residencyPart = residencyWork.trim() ? ` residing/working at <strong>${residencyWork}</strong>` : '';
@@ -51,7 +54,7 @@ export const generateCertificateHTML = (patient, diagnosis, startDate, endDate, 
   return `
     <html>
     <head>
-      <style>
+      <style>${marina ? marina.css : ''}
         @page { size: ${isA5 ? 'A5' : 'A4'}; margin: 0; }
         body { 
           font-family: "Helvetica", "Arial", sans-serif; 
@@ -124,7 +127,7 @@ export const generateCertificateHTML = (patient, diagnosis, startDate, endDate, 
       </style>
     </head>
     <body>
-      <div class="clinic-header">
+      ${marina ? marina.html : `<div class="clinic-header">
         <h1>${clinicName}, ${address.split(',')[0]}</h1>
       </div>
 
@@ -141,7 +144,7 @@ export const generateCertificateHTML = (patient, diagnosis, startDate, endDate, 
           വൈകിട്ട് 1.30 - 5.00<br>
           ഞായർ മുടക്കം
         </div>
-      </div>
+      </div>`}
 
       <div class="title">Medical Certificate</div>
 

@@ -56,12 +56,11 @@ const surgeryContent = (name, age, data) => {
  * WORK data:    { designation }
  * SURGERY data: { referTo, history[], pulse, bpSystolic, bpDiastolic, rbs, hb, creatinine, ecg,
  *                 status: 'FIT' | 'UNFIT', anaesthesia: 'LA' | 'GA' }
- * data.age is the age when the certificate was issued, so a later reprint does not change it
  */
 export const generateFitnessHTML = (patient, kind, data, issueDate, settings = {}) => {
   const { html: letterhead, css, scale, docName, docReg, place } = getLetterhead(settings);
 
-  const rawAge = filled(data.age || getLiveAge(patient));
+  const rawAge = filled(getLiveAge(patient));
   const age = rawAge === '-' ? '' : escapeHTML(rawAge);
   const name = escapeHTML(patient.name);
   const isSurgery = kind === 'SURGERY';
