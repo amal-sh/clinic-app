@@ -10,13 +10,13 @@ import { generateFitnessHTML } from '../utils/fitnessTemplate';
 import { useSaveLock } from '../utils/useSaveLock';
 
 const fitnessTitle = (kind, data) => kind === 'SURGERY'
-  ? `${data.status === 'UNFIT' ? 'Unfit' : 'Fit'} for Surgery (${data.anaesthesia})`
+  ? `${data.status === 'UNFIT' ? 'Unfit' : 'Fit'} for ${data.surgeryName || 'Surgery'} (${data.anaesthesia})`
   : 'Fit to Join Duty';
 
 const fitnessSummary = (kind, data) => {
   if (kind !== 'SURGERY') return data.designation ? `Designation: ${data.designation}` : 'No designation entered';
   return [
-    `To: ${data.referTo}`,
+    `To: ${[data.doctorName, data.referTo].filter(Boolean).join(', ')}`,
     data.history?.length && `H/o: ${data.history.join(', ')}`,
     data.pulse && `Pulse: ${data.pulse} /min`,
     data.bpSystolic && `Blood Pressure: ${data.bpSystolic}/${data.bpDiastolic} mmHg`,

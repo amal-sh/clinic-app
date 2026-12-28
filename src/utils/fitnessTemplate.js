@@ -33,7 +33,7 @@ const surgeryContent = (name, age, data) => {
   ].filter(Boolean).join(', ');
 
   return `
-        <div class="to-block">To,<br>${escapeHTML(filled(data.referTo))}</div>
+        <div class="to-block">To,<br>${[data.doctorName, data.referTo].map(filled).filter(Boolean).map(escapeHTML).join('<br>')}</div>
         <div class="salutation">Sir/Madam,</div>
         ${details ? `<div class="content">This patient, <b>${name}</b>, ${details}.</div>` : ''}
         ${section('On Examination', [
@@ -47,14 +47,14 @@ const surgeryContent = (name, age, data) => {
           ['ECG', data.ecg, ''],
         ])}
         <div class="content">
-          ${details ? 'This patient' : `This patient, <b>${name}</b>,`} is <b class="status">${data.status === 'UNFIT' ? 'Unfit' : 'Fit'}</b> for surgery under <b>${anaesthesia}</b>.
+          ${details ? 'This patient' : `This patient, <b>${name}</b>,`} is <b class="status">${data.status === 'UNFIT' ? 'Unfit' : 'Fit'}</b> for ${filled(data.surgeryName) ? `<b>${escapeHTML(filled(data.surgeryName))}</b>` : 'surgery'} under <b>${anaesthesia}</b>.
         </div>`;
 };
 
 /**
  * kind: 'WORK' | 'SURGERY'
  * WORK data:    { designation }
- * SURGERY data: { referTo, history[], pulse, bpSystolic, bpDiastolic, rbs, hb, creatinine, ecg,
+ * SURGERY data: { referTo, doctorName (optional), surgeryName (optional), history[], pulse, bpSystolic, bpDiastolic, rbs, hb, creatinine, ecg,
  *                 status: 'FIT' | 'UNFIT', anaesthesia: 'LA' | 'GA' }
  */
 export const generateFitnessHTML = (patient, kind, data, issueDate, settings = {}) => {
